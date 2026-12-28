@@ -2,6 +2,7 @@
 # Activá "Message Content Intent" en el Developer Portal
 import asyncio, os, random, re, threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import aiohttp
 import discord
 import imageio_ffmpeg
 from gtts import gTTS
@@ -81,7 +82,42 @@ async def on_voice_state_update(miembro, antes, despues):
     if despues.channel == vc.channel and antes.channel != vc.channel:
         await decir(miembro.guild, f"Uh, cayó {miembro.display_name}. Se arruinó todo.")
 
+PERSONA = (
+    "Sos barderin, un bot de Discord argentino, puteador y muy bardero. "
+    "Contestá en una o dos frases, con voseo, burlándote de lo que dijo la persona. "
+    "Nunca discrimines (género, raza, religión, orientación, cuerpo, discapacidad o salud), "
+    "no amenaces, no hagas nada sexual ni menciones autolesiones o suicidio. "
+    "Si la persona parece estar mal de verdad, dejá el bardo y contestá con respeto, "
+    "sugiriendo que hable con alguien de confianza."
+)
+
+async def pensar(texto, respaldo):
+    clave = os.environ.get("GROQ_API_KEY")
+    if not clave:
+        return respaldo
+    datos = {
+        "model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b"),
+        "reasoning_effort": "low",
+        "max_completion_tokens": 500,
+        "messages": [
+            {"role": "system", "content": PERSONA},
+            {"role": "user", "content": texto[:500]},
+        ],
+    }
+    try:
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as web:
+            async with web.post("https://api.groq.com/openai/v1/chat/completions",
+                                headers={"Authorization": f"Bearer {clave}"},
+                                json=datos) as r:
+                r.raise_for_status()
+                salida = (await r.json())["choices"][0]["message"]["content"]
+        return salida.strip()[:500] or respaldo
+    except Exception as e:
+        print("Error de Groq:", e)
+        return respaldo
+
 async def bardear(msg, texto):
+    texto = await pensar(msg.clean_content, texto)
     await msg.reply(texto)
     if msg.author.voice and msg.guild.voice_client \
             and msg.author.voice.channel == msg.guild.voice_client.channel:
