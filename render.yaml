@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: bot-bardero
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python bot_bardero.py
+    envVars:
+      - key: DISCORD_TOKEN
+        sync: false
