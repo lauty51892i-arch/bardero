@@ -109,32 +109,35 @@ PERSONA = (
 )
 
 async def pensar(texto, respaldo):
-    clave = os.environ.get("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")
+    clave = os.environ.get("GROQ_API_KEY")
     if not clave:
         return respaldo
     datos = {
         "model": os.environ.get("GROQ_MODEL", "openai/gpt-oss-20b"),
-        "reasoning_effort": "low",
         "max_completion_tokens": 500,
         "messages": [
             {"role": "system", "content": PERSONA},
             {"role": "user", "content": texto[:500]},
         ],
     }
+    datos["reasoning_effort"] = "low" if "gpt-oss" in datos["model"] else "none"
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as web:
             async with web.post("https://api.groq.com/openai/v1/chat/completions",
                                 headers={"Authorization": f"Bearer {clave}"},
                                 json=datos) as r:
-                r.raise_for_status()
+                if r.status != 200:
+                    print("Error de Groq:", r.status, (await r.text())[:300], flush=True)
+                    return respaldo
                 salida = (await r.json())["choices"][0]["message"]["content"]
         salida = salida.strip()[:500]
         negativas = ("lo siento", "no puedo", "no voy a", "i'm sorry", "i can't")
         if not salida or salida.lower().startswith(negativas):
+            print("La IA no quiso o vino vacia:", repr(salida[:100]), flush=True)
             return respaldo
         return salida
     except Exception as e:
-        print("Error de Groq:", e)
+        print("Error de Groq:", repr(e), flush=True)
         return respaldo
 
 async def bardear(msg, texto):
